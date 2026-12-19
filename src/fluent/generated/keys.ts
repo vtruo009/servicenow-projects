@@ -9,9 +9,17 @@ declare global {
                         table: 'sys_module'
                         id: '07bbe822712f4096b8ff76ac75acf0ea'
                     }
+                    'get-ritm-vars': {
+                        table: 'sys_ws_operation'
+                        id: 'a6018162186f4d50a9c68cfcac359021'
+                    }
                     package_json: {
                         table: 'sys_module'
                         id: 'f33fb39479b048a78a8138ba47c5d6bc'
+                    }
+                    'restapi-ritm-vars': {
+                        table: 'sys_ws_definition'
+                        id: '71b9a67a7535474093b72463e2c53b57'
                     }
                 }
                 composite: [
