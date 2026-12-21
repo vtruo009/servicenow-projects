@@ -1,4 +1,5 @@
 import { RequestedItemResponse } from '../types/requestedItem';
+import { CatalogVariableResponse } from '../types/CatalogVariableResponse';
 
 declare global {
     interface Window {
@@ -36,6 +37,29 @@ export class RequestedItemService {
             return result;
         } catch (e) {
             console.error('Error fetching RITM', e);
+            throw e;
+        }
+    }
+
+    async getVariables(ritmID: string): Promise<CatalogVariableResponse[]> {
+        try {
+            const varRes = await fetch(`/api/x_2315251_req_dash/restapi_ritm_vars/ritm/${ritmID}/variables`, {
+                method: 'GET',
+                headers: {
+                    Accept: 'application/json',
+                    'X-UserToken': window.g_ck,
+                }
+            });
+
+            if (!varRes.ok) {
+                const errorData = await varRes.json();
+                throw new Error(errorData.error?.message || `HTTP error ${varRes.status}`);
+            }
+
+            const { result }: { result: CatalogVariableResponse[] } = await varRes.json();
+            return result;
+        } catch (e) {
+            console.error('Error fetching RITM variables', e);
             throw e;
         }
     }

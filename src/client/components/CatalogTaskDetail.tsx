@@ -3,6 +3,7 @@ import { CatalogTaskResponse } from '../types/catalogTask';
 import './CatalogTaskDetail.css'
 import { RequestedItemService } from '../services/RequestedItemService';
 import { RequestedItemResponse } from '../types/requestedItem';
+import { CatalogVariableResponse } from '../types/CatalogVariableResponse';
 
 interface CatalogTaskDetailProps {
     selectedTask: CatalogTaskResponse | null
@@ -16,11 +17,13 @@ const CatalogTaskDetail = ({
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [relatedRITM, setRelatedRITM] = useState<RequestedItemResponse | null>(null);
+    const [ritmVariables, setRitmVariables] = useState<CatalogVariableResponse[]>([]);
     const ritmID = selectedTask?.request_item?.value;
 
     useEffect(() => {
         let isActive = true;
         setRelatedRITM(null);
+        setRitmVariables([]);
         setError('');
 
         const fetchRITM = async () => {
@@ -32,7 +35,11 @@ const CatalogTaskDetail = ({
             setLoading(true);
             try {
                 const ritm = await service.getRITM(ritmID);
-                if (isActive && ritm) setRelatedRITM(ritm);
+                const ritmVariables = await service.getVariables(ritmID);
+                if (isActive && ritm) {
+                    setRelatedRITM(ritm);
+                    setRitmVariables(ritmVariables);
+                }
             } catch (e) {
                 if (isActive) setError(e instanceof Error ? e.message : 'Unknown Error');
             } finally {
@@ -67,6 +74,14 @@ const CatalogTaskDetail = ({
                                 <p>{relatedRITM.requested_for.display_value}</p>
                                 <p>{relatedRITM.state.display_value}</p>
                                 <p>{relatedRITM.cat_item.display_value}</p>
+                                {ritmVariables.length > 0 ? ritmVariables.map(item => {
+                                    return (
+                                        <>
+                                            <p>{item.question}</p>
+                                            <p>{item.answer}</p>
+                                        </>
+                                    )
+                                }) : <p>Related RITM has no variables</p>}
                             </div>
                     )
                 )
