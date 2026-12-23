@@ -1,103 +1,64 @@
-import React, { useState, useEffect, useMemo } from 'react'
-import { IncidentService } from './services/IncidentService'
-import IncidentList from './components/IncidentList'
-import IncidentForm from './components/IncidentForm'
-import './app.css'
+import React, { useState, useEffect } from 'react';
+import CatalogTaskList from './components/CatalogTaskList';
+import CatalogTaskDetail from './components/CatalogTaskDetail';
+import './app.css';
+import { CatalogTaskResponse } from './types/catalogTask';
+import { CatalogTaskService } from './services/CatalogTaskService';
+
+const service = new CatalogTaskService();
 
 export default function App() {
-    const [incidents, setIncidents] = useState([])
-    const [loading, setLoading] = useState(true)
-    const [showForm, setShowForm] = useState(false)
-    const [selectedIncident, setSelectedIncident] = useState(null)
-    const [error, setError] = useState(null)
+	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState('');
+	const [selectedTask, setSelectedTask] = useState<CatalogTaskResponse | null>(
+		null,
+	);
+	const [taskList, setTaskList] = useState<CatalogTaskResponse[]>([]);
 
-    const incidentService = useMemo(() => new IncidentService(), [])
+	useEffect(() => {
+		let isActive = true;
+		const fetchTasks = async () => {
+			try {
+				const tasks = await service.getMyCatalogTasks();
+				if (isActive) setTaskList(tasks);
+			} catch (error) {
+				if (isActive)
+					setError(error instanceof Error ? error.message : 'Unknown Error');
+			} finally {
+				if (isActive) setLoading(false);
+			}
+		};
 
-    const refreshIncidents = async () => {
-        try {
-            setLoading(true)
-            setError(null)
-            const data = await incidentService.list()
-            setIncidents(data)
-        } catch (err) {
-            setError('Failed to load incidents: ' + (err.message || 'Unknown error'))
-            console.error(err)
-        } finally {
-            setLoading(false)
-        }
-    }
+		fetchTasks();
 
-    useEffect(() => {
-        void refreshIncidents()
-    }, [])
+		return () => {
+			isActive = false;
+		};
+	}, []);
 
-    const handleCreateClick = () => {
-        setSelectedIncident(null)
-        setShowForm(true)
-    }
+	if (error) return <div>Unable to load catalog tasks.</div>;
 
-    const handleEditClick = (incident) => {
-        setSelectedIncident(incident)
-        setShowForm(true)
-    }
+	function onTaskUpdated(updatedTask: CatalogTaskResponse): void {
+		setSelectedTask(updatedTask);
+		setTaskList((previousTasks) =>
+			previousTasks.map((task) =>
+				task.sys_id.value === updatedTask.sys_id.value ? updatedTask : task,
+			),
+		);
+	}
 
-    const handleFormClose = () => {
-        setShowForm(false)
-        setSelectedIncident(null)
-    }
-
-    const handleFormSubmit = async (formData) => {
-        setLoading(true)
-        try {
-            if (selectedIncident) {
-                const sysId =
-                    typeof selectedIncident.sys_id === 'object'
-                        ? selectedIncident.sys_id.value
-                        : selectedIncident.sys_id
-                await incidentService.update(sysId, formData)
-            } else {
-                await incidentService.create(formData)
-            }
-            setShowForm(false)
-            await refreshIncidents()
-        } catch (err) {
-            setError('Failed to save incident: ' + (err.message || 'Unknown error'))
-            console.error(err)
-        } finally {
-            setLoading(false)
-        }
-    }
-
-    return (
-        <div className="incident-app">
-            <header className="app-header">
-                <h1>Incident Response Manager</h1>
-                <button className="create-button" onClick={handleCreateClick}>
-                    Create New Incident
-                </button>
-            </header>
-
-            {error && (
-                <div className="error-message">
-                    {error}
-                    <button onClick={() => setError(null)}>Dismiss</button>
-                </div>
-            )}
-
-            {loading ? (
-                <div className="loading">Loading...</div>
-            ) : (
-                <IncidentList
-                    incidents={incidents}
-                    onEdit={handleEditClick}
-                    onRefresh={refreshIncidents}
-                    service={incidentService}
-                />
-            )}
-
-            {showForm && (
-                <IncidentForm incident={selectedIncident} onSubmit={handleFormSubmit} onCancel={handleFormClose} />
-            )}
-        </div>
-    )
+	return (
+		<div className='incident-app'>
+			<CatalogTaskList
+				onSelectTask={setSelectedTask}
+				loading={loading}
+				tasks={taskList}
+				selectedTask={selectedTask}
+			/>
+			<CatalogTaskDetail
+				selectedTask={selectedTask}
+				onTaskUpdated={onTaskUpdated}
+			/>
+		</div>
+	);
 }

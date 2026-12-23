@@ -1,17 +1,33 @@
 import { useEffect, useState } from 'react';
 import { CatalogTaskResponse } from '../types/catalogTask';
 import './CatalogTaskDetail.css';
-import { RequestedItemService } from '../services/RequestedItemService';
-import { RequestedItemResponse } from '../types/requestedItem';
+
 import { CatalogVariableResponse } from '../types/CatalogVariableResponse';
+import { CatalogTaskService } from '../services/CatalogTaskService';
+import { RequestedItemResponse } from '../types/RequestedItem';
+import { RequestedItemService } from '../services/RequestedItemService';
 
 interface CatalogTaskDetailProps {
 	selectedTask: CatalogTaskResponse | null;
+	onTaskUpdated: (updatedTask: CatalogTaskResponse) => void;
 }
 
-const service = new RequestedItemService();
+const TASK_STATES = {
+	Pending: '-5',
+	Open: '1',
+	'Work in Progress': '2',
+	'Closed Complete': '3',
+	'Closed Incomplete': '4',
+	'Closed Skipped': '7',
+};
 
-const CatalogTaskDetail = ({ selectedTask }: CatalogTaskDetailProps) => {
+const ritmService = new RequestedItemService();
+const taskService = new CatalogTaskService();
+
+const CatalogTaskDetail = ({
+	selectedTask,
+	onTaskUpdated,
+}: CatalogTaskDetailProps) => {
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState('');
 	const [relatedRITM, setRelatedRITM] = useState<RequestedItemResponse | null>(
@@ -20,8 +36,15 @@ const CatalogTaskDetail = ({ selectedTask }: CatalogTaskDetailProps) => {
 	const [ritmVariables, setRitmVariables] = useState<CatalogVariableResponse[]>(
 		[],
 	);
+	const [selectedState, setSelectedState] = useState<string>(
+		selectedTask?.state.value ?? '',
+	);
+	const [isSaving, setIsSaving] = useState(false);
+	const [saveError, setSaveError] = useState('');
+	const [saveSuccess, setSaveSuccess] = useState('');
 	const ritmID = selectedTask?.request_item?.value;
 
+	// Handles fetching related RITM and its info
 	useEffect(() => {
 		let isActive = true;
 		setRelatedRITM(null);
@@ -36,8 +59,8 @@ const CatalogTaskDetail = ({ selectedTask }: CatalogTaskDetailProps) => {
 
 			setLoading(true);
 			try {
-				const ritm = await service.getRITM(ritmID);
-				const ritmVariables = await service.getVariables(ritmID);
+				const ritm = await ritmService.getRITM(ritmID);
+				const ritmVariables = await ritmService.getVariables(ritmID);
 				if (isActive && ritm) {
 					setRelatedRITM(ritm);
 					setRitmVariables(ritmVariables);
@@ -57,15 +80,74 @@ const CatalogTaskDetail = ({ selectedTask }: CatalogTaskDetailProps) => {
 		};
 	}, [ritmID]);
 
+	// Synchronizes the selected task's state with the dropdown.
+	useEffect(() => {
+		setSelectedState(selectedTask?.state.value || '');
+		setSaveError('');
+	}, [selectedTask?.sys_id.value, selectedTask?.state.value]);
+
+	// Clears success message when task changes;
+	useEffect(() => {
+		setSaveSuccess('');
+	}, [selectedTask?.sys_id.value]);
+
 	if (!selectedTask) {
 		return <div>No task selected</div>;
 	}
+
+	const saveTaskState = async (sysID: string) => {
+		setIsSaving(true);
+		setSaveError('');
+		setSaveSuccess('');
+
+		try {
+			const response = await taskService.updateTaskState(sysID, selectedState);
+			onTaskUpdated(response);
+			setSaveSuccess('State updated successfully!');
+		} catch (error) {
+			setSaveError(
+				error instanceof Error
+					? error.message
+					: 'Unknown error when updating state.',
+			);
+		} finally {
+			setIsSaving(false);
+		}
+	};
 
 	return (
 		<div>
 			<h2>Task {selectedTask.number.display_value}</h2>
 			<p>{selectedTask.short_description.display_value}</p>
 			<p>{selectedTask.description.display_value}</p>
+			<label htmlFor='task-state'>Task State</label>
+			<select
+				id='task-state'
+				value={selectedState}
+				onChange={(e) => {
+					setSelectedState(e.target.value);
+					setSaveSuccess('');
+				}}
+			>
+				{Object.keys(TASK_STATES).map((state) => (
+					<option
+						key={state}
+						value={TASK_STATES[state as keyof typeof TASK_STATES]}
+					>
+						{state}
+					</option>
+				))}
+			</select>
+			<button
+				disabled={isSaving || selectedState === selectedTask.state.value}
+				onClick={() => saveTaskState(selectedTask.sys_id.value)}
+			>
+				{isSaving ? 'Saving...' : 'Save'}
+			</button>
+			<div>
+				{saveError && <p role='alert'>{saveError}</p>}
+				{saveSuccess && <p role='status'>{saveSuccess}</p>}
+			</div>
 			<h2>RITM Info.</h2>
 			{loading ? (
 				<div role='status'>Loading related RITM info.</div>
@@ -81,12 +163,12 @@ const CatalogTaskDetail = ({ selectedTask }: CatalogTaskDetailProps) => {
 					<p>{relatedRITM.state.display_value}</p>
 					<p>{relatedRITM.cat_item.display_value}</p>
 					{ritmVariables.length > 0 ? (
-						ritmVariables.map((item) => {
+						ritmVariables.map((item, index) => {
 							return (
-								<>
+								<div key={index}>
 									<p>{item.question}</p>
 									<p>{item.answer}</p>
-								</>
+								</div>
 							);
 						})
 					) : (
